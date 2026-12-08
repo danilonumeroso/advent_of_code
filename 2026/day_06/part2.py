@@ -1,5 +1,6 @@
 import math
-from collections import deque
+from collections import deque, defaultdict
+
 
 def bfs(start):
     dist = {start: 0}
@@ -12,41 +13,35 @@ def bfs(start):
                 queue.append(nxt)
     return dist
 
-manual = dict()
+
+def local_coords(node):
+    """(row, col) of node in a frame with corner a at (0, 0) and corner b at (0, GRID_SIZE-1).
+    Solves dist_a = r + c and dist_b = r + (GRID_SIZE-1-c)."""
+    dist_a, dist_b = dists[a][node], dists[b][node]
+    c = (dist_a - dist_b + GRID_SIZE - 1) // 2
+    return dist_a - c, c
+
+
+manual = defaultdict(set)
 
 with open("../inputs/day_06.txt") as f:
     for line in f.readlines():
         key, adj = line.strip().split('-')
-        key, adj = int(key), [int(x) for x in adj.split(',')]
+        for x in map(int, adj.split(',')):
+            manual[int(key)].add(x)
+            manual[x].add(int(key))
 
-        if key not in manual:
-            manual[key] = []
-
-        for x in adj:
-            manual[key].append(x)
-            if x not in manual:
-                manual[x] = []
-            manual[x].append(key)
-
-GRID_SIZE = 41
+GRID_SIZE = math.isqrt(len(manual))
 corners = [n for n in manual if len(manual[n]) == 2]
 dists = {c: bfs(c) for c in corners}
 
-a, b = corners[0], corners[1] # 531, 1285 are adjacent corners.
-assert dists[a][b] == GRID_SIZE - 1
+# any corner works as origin, b must be adjacent to it (not the opposite one).
+a = corners[0]
+b = next(c for c in corners if dists[a][c] == GRID_SIZE - 1)
 
-local_coordinate_1 = ((dists[a][1] - (dists[a][1]+GRID_SIZE-1-dists[b][1])/2), (dists[a][1]+GRID_SIZE-1-dists[b][1])/2)
-local_coordinate_2 = ((dists[a][2] - (dists[a][2]+GRID_SIZE-1-dists[b][2])/2), (dists[a][2]+GRID_SIZE-1-dists[b][2])/2)
-local_coordinate_3 = ((dists[a][3] - (dists[a][3]+GRID_SIZE-1-dists[b][3])/2), (dists[a][3]+GRID_SIZE-1-dists[b][3])/2)
+goals = {1: (47, 30), 2: (29, 59), 3: (56, 35)}
 
-"""The light with ID 1 goes at coordinates 47,30.
-The light with ID 2 goes at coordinates 29,59.
-The light with ID 3 goes at coordinates 56,35."""
-
-goal_1 = (47, 30)
-goal_2 = (29, 59)
-goal_3 = (56, 35)
-
+# the 8 rotations/reflections of the grid
 transforms = [
     lambda r, c: ( r,  c), lambda r, c: ( c,  r),
     lambda r, c: (-r,  c), lambda r, c: (-c,  r),
@@ -54,21 +49,20 @@ transforms = [
     lambda r, c: (-r, -c), lambda r, c: (-c, -r),
 ]
 
-right_transform = None
-right_delta = None
-for i, T in enumerate(transforms):
-    coords_1, coords_2, coords_3 = T(*local_coordinate_1), T(*local_coordinate_2), T(*local_coordinate_3)
+right_transform, right_delta = None, None
+for T in transforms:
+    x1, y1 = T(*local_coords(1))
+    delta = goals[1][0] - x1, goals[1][1] - y1
 
-    delta = goal_1[0] - coords_1[0], goal_1[1] - coords_1[1]
+    def place(node):
+        x, y = T(*local_coords(node))
+        return x + delta[0], y + delta[1]
 
-    if coords_2[0] + delta[0] == goal_2[0] and coords_2[1] + delta[1] == goal_2[1] and \
-    coords_3[0] + delta[0] == goal_3[0] and coords_3[1] + delta[1] == goal_3[1]:
-        right_transform = i
-        right_delta = delta
+    if all(place(node) == goal for node, goal in goals.items()):
+        right_transform, right_delta = T, delta
         break
 
+assert right_transform is not None, "no transform matches lights 1, 2, 3"
 
-print(right_transform)
-coords_2026 = transforms[right_transform](*((dists[a][2026] - (dists[a][2026]+GRID_SIZE-1-dists[b][2026])/2), (dists[a][2026]+GRID_SIZE-1-dists[b][2026])/2))
-
-print(f"2026 coords: {(coords_2026[0]+right_delta[0], coords_2026[1] + right_delta[1])}")
+x, y = right_transform(*local_coords(2026))
+print(f"{x + right_delta[0]},{y + right_delta[1]}")
